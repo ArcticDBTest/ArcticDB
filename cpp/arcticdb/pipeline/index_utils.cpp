@@ -59,11 +59,15 @@ void merge_rowrange_index(
 void merge_timeseries_index(
         proto::descriptors::NormalizationMetadata& dest, const proto::descriptors::NormalizationMetadata& source
 ) {
-    // See Monday 12029540807
-    // It's a known bug that the new metadata overwrites the timezone but it's an API break to fix it.
+    // Update the full index structure (including multi_index names) from the new data so that update() with different
+    // MultiIndex field names stores the new names in the normalization metadata.
     if (dest.has_series()) {
+        set_index(*dest.mutable_series()->mutable_common(), source.series().common());
+        // See Monday 12029540807
+        // It's a known bug that the new metadata overwrites the timezone but it's an API break to fix it.
         set_tz(*dest.mutable_series()->mutable_common(), source.series().common());
     } else if (dest.has_df()) {
+        set_index(*dest.mutable_df()->mutable_common(), source.df().common());
         set_tz(*dest.mutable_df()->mutable_common(), source.df().common());
     }
 }
@@ -152,7 +156,7 @@ proto::descriptors::NormalizationMetadata merge_normalization_metadata(
 
 TimeseriesDescriptor get_merged_tsd(
         size_t row_count, bool dynamic_schema, const TimeseriesDescriptor& existing_tsd,
-        const std::shared_ptr<InputFrame>& new_frame
+        const std::shared_ptr<InputFrame>& new_frame, bool is_update
 ) {
     auto existing_descriptor = existing_tsd.as_stream_descriptor();
     auto merged_descriptor = existing_descriptor;
@@ -160,9 +164,15 @@ TimeseriesDescriptor get_merged_tsd(
         // If the existing dataframe is empty, we use the descriptor of the new_frame
         merged_descriptor = new_frame->desc_for_tsd();
     } else if (dynamic_schema) {
-        // In case of dynamic schema
-        const std::array fields_ptr = {new_frame->desc_for_tsd().fields_ptr()};
-        merged_descriptor = merge_descriptors(existing_descriptor, fields_ptr, {});
+        if (is_update) {
+            // For update, use the new frame's descriptor as the base so that new multi-index column names
+            // take precedence (appear before any old-only columns in the merged descriptor).
+            const std::array fields_ptr = {existing_descriptor.fields_ptr()};
+            merged_descriptor = merge_descriptors(new_frame->desc_for_tsd(), fields_ptr, {});
+        } else {
+            const std::array fields_ptr = {new_frame->desc_for_tsd().fields_ptr()};
+            merged_descriptor = merge_descriptors(existing_descriptor, fields_ptr, {});
+        }
     } else {
         // In case of static schema, we only promote empty types and fixed->dynamic strings
         const auto& new_fields = new_frame->desc_for_tsd().fields();
