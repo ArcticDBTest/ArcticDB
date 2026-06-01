@@ -2901,6 +2901,44 @@ class NativeVersionStore:
             return pa.Table.from_arrays([])
         return pa.Table.from_batches(record_batches)
 
+    @staticmethod
+    def _maybe_copy_to_release_parent(df, threshold=0.5):
+        """Force a copy if the DataFrame is a small view into a much larger allocation.
+
+        When reading a date_range that spans only a few rows of a large segment, the C++
+        layer returns numpy arrays that are views into the full segment buffer.  Holding a
+        reference to even one such view keeps the entire parent buffer alive, causing
+        unexpected memory retention (see GitHub issue #2348).
+
+        If any backing array uses less than *threshold* of its parent buffer we copy the
+        whole DataFrame so the large parent can be freed.
+        """
+        if not isinstance(df, pd.DataFrame):
+            return df
+
+        def _is_small_view(arr):
+            if hasattr(arr, "base") and arr.base is not None:
+                if arr.nbytes < arr.base.nbytes * threshold:
+                    return True
+            return False
+
+        needs_copy = False
+        for col in df.columns:
+            if _is_small_view(df[col].values):
+                needs_copy = True
+                break
+
+        idx_vals = df.index.values if hasattr(df.index, "values") else None
+        needs_index_copy = idx_vals is not None and _is_small_view(idx_vals)
+
+        if needs_copy or needs_index_copy:
+            df = df.copy()
+            if needs_index_copy:
+                df.index = type(df.index)(df.index.values.copy())
+            return df
+
+        return df
+
     def _adapt_frame_data(self, frame_data, norm, output_format):
         if isinstance(frame_data, ArrowOutputFrame):
             table = self._arrow_output_frame_to_table(frame_data)
@@ -2921,6 +2959,7 @@ class NativeVersionStore:
             if norm.HasField("custom"):
                 data = self._custom_normalizer.denormalize(data, norm.custom)
 
+        data = self._maybe_copy_to_release_parent(data)
         return data
 
     def _adapt_read_res(self, read_result: ReadResult, output_format: OutputFormat) -> VersionedItem:
