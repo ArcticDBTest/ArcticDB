@@ -1483,7 +1483,7 @@ class Pickler(object):
 
     @staticmethod
     def write(obj):
-        log.log(get_pickled_metadata_loglevel(), f"Pickling metadata - may not be readable by other clients")
+        log.log(get_pickled_metadata_loglevel(), f"Pickling data - data may not be readable by other clients")
         return pickle.dumps(obj, protocol=PICKLE_PROTOCOL)
 
 

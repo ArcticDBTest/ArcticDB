@@ -57,7 +57,7 @@ Because of this, we log a warning when metadata gets pickled. You can disable th
 variable `ARCTICDB_PickledMetadata_loglevel_str` to `DEBUG`. The log message looks like:
 
 ```
-Pickling metadata - may not be readable by other clients
+Pickling data - data may not be readable by other clients
 ```
 
 The metadata may be up to 16MB in size.
