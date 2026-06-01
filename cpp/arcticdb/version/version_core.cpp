@@ -612,7 +612,11 @@ folly::Future<AtomKey> async_update_impl(
                                                 std::move(*new_slice_and_keys_ptr)
                                         );
                                         auto tsd = index::get_merged_tsd(
-                                                row_count, dynamic_schema, index_segment_reader.tsd(), frame
+                                                row_count,
+                                                dynamic_schema,
+                                                index_segment_reader.tsd(),
+                                                frame,
+                                                true /* is_update */
                                         );
                                         return index::write_index(
                                                 index_type_from_descriptor(tsd.as_stream_descriptor()),

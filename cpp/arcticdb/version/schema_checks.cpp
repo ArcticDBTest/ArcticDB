@@ -18,15 +18,16 @@ IndexDescriptor::Type get_common_index_type(const IndexDescriptor::Type& left, c
     return IndexDescriptor::Type::UNKNOWN;
 }
 
-/// Checks if the two multiindex are compatible for append/update. For that to be true, the field name, count, and order
-/// must match even for dynamic schema. Does not check types.
+/// Checks if the two multiindex are compatible for append/update. For append, the field name, count, and order
+/// must match even for dynamic schema. For update, field names are allowed to differ (the new names replace the old
+/// ones) but the field count must still match. Does not check types.
 template<typename CommonNormalization>
 requires util::any_of<
         CommonNormalization, proto::descriptors::NormalizationMetadata_Pandas,
         proto::descriptors::NormalizationMetadata_NormalisedTimeSeries>
 void check_multiindex_matches(
         const CommonNormalization& existing_common, const StreamDescriptor& existing_stream_descriptor,
-        const CommonNormalization& new_common, const StreamDescriptor& new_stream_descriptor
+        const CommonNormalization& new_common, const StreamDescriptor& new_stream_descriptor, bool is_update
 ) {
     normalization::check<ErrorCode::E_INCOMPATIBLE_INDEX>(
             existing_common.has_multi_index() == new_common.has_multi_index(),
@@ -41,33 +42,35 @@ void check_multiindex_matches(
                 existing_multiindex.field_count(),
                 new_multiindex.field_count()
         );
-        normalization::check<ErrorCode::E_INCOMPATIBLE_INDEX>(
-                existing_multiindex.is_int() == new_multiindex.is_int(),
-                "When using Pandas Multiindex the names of all columns in the Multiindex must match between "
-                "append/update input and what's on disk even with dynamic schema"
-        );
-        normalization::check<ErrorCode::E_INCOMPATIBLE_INDEX>(
-                std::ranges::equal(existing_multiindex.fake_field_pos(), new_multiindex.fake_field_pos()),
-                "Unnamed columns between existing and new multiindex must match"
-        );
-        // See _PandasNormalizer::_index_to_records it sets the field count to len(index.levels) - 1
-        const size_t multiindex_fields = new_multiindex.field_count() + 1;
-        normalization::check<ErrorCode::E_INCOMPATIBLE_INDEX>(
-                std::ranges::equal(
-                        existing_stream_descriptor.fields() | std::views::take(multiindex_fields),
-                        new_stream_descriptor.fields() | std::views::take(multiindex_fields),
-                        std::ranges::equal_to{},
-                        [](const Field& field) { return field.name(); },
-                        [](const Field& field) { return field.name(); }
-                ),
-                "When using Pandas Multiindex the names of all columns in the Multiindex must match between "
-                "append/update input and what's on disk even with dynamic schema"
-        );
+        if (!is_update) {
+            normalization::check<ErrorCode::E_INCOMPATIBLE_INDEX>(
+                    existing_multiindex.is_int() == new_multiindex.is_int(),
+                    "When using Pandas Multiindex the names of all columns in the Multiindex must match between "
+                    "append/update input and what's on disk even with dynamic schema"
+            );
+            normalization::check<ErrorCode::E_INCOMPATIBLE_INDEX>(
+                    std::ranges::equal(existing_multiindex.fake_field_pos(), new_multiindex.fake_field_pos()),
+                    "Unnamed columns between existing and new multiindex must match"
+            );
+            // See _PandasNormalizer::_index_to_records it sets the field count to len(index.levels) - 1
+            const size_t multiindex_fields = new_multiindex.field_count() + 1;
+            normalization::check<ErrorCode::E_INCOMPATIBLE_INDEX>(
+                    std::ranges::equal(
+                            existing_stream_descriptor.fields() | std::views::take(multiindex_fields),
+                            new_stream_descriptor.fields() | std::views::take(multiindex_fields),
+                            std::ranges::equal_to{},
+                            [](const Field& field) { return field.name(); },
+                            [](const Field& field) { return field.name(); }
+                    ),
+                    "When using Pandas Multiindex the names of all columns in the Multiindex must match between "
+                    "append/update input and what's on disk even with dynamic schema"
+            );
+        }
     }
 }
 
 void check_multiindex_matches(
-        const pipelines::index::IndexSegmentReader& existing_isr, const pipelines::InputFrame& frame
+        const pipelines::index::IndexSegmentReader& existing_isr, const pipelines::InputFrame& frame, bool is_update
 ) {
     if (existing_isr.tsd().normalization().has_df()) {
         ARCTICDB_DEBUG_CHECK(
@@ -79,7 +82,8 @@ void check_multiindex_matches(
                 existing_isr.tsd().normalization().df().common(),
                 existing_isr.tsd().as_stream_descriptor(),
                 frame.norm_meta.df().common(),
-                frame.desc()
+                frame.desc(),
+                is_update
         );
     } else if (existing_isr.tsd().normalization().has_series()) {
         ARCTICDB_DEBUG_CHECK(
@@ -91,7 +95,8 @@ void check_multiindex_matches(
                 existing_isr.tsd().normalization().series().common(),
                 existing_isr.tsd().as_stream_descriptor(),
                 frame.norm_meta.series().common(),
-                frame.desc()
+                frame.desc(),
+                is_update
         );
     }
 }
@@ -103,9 +108,10 @@ void check_normalization_index_match(
     const IndexDescriptor::Type old_idx_kind = existing_isr.tsd().as_stream_descriptor().index().type();
     const IndexDescriptor::Type new_idx_kind = frame.desc().index().type();
 
-    // In case of multiindex we require the multiindex fields in the input to match the mutliindex fields on disk even
-    // when dynamic schema is used. This is because it's too hard to keep the normalization metadata in sync.
-    check_multiindex_matches(existing_isr, frame);
+    // In case of multiindex we require the multiindex fields in the input to match the multiindex fields on disk even
+    // when dynamic schema is used for append. For update, we allow the field names to change as the new data replaces
+    // the old and the normalization metadata is updated accordingly.
+    check_multiindex_matches(existing_isr, frame, operation == UPDATE);
 
     if (operation == UPDATE) {
         const bool new_is_timeseries = std::holds_alternative<stream::TimeseriesIndex>(frame.index);

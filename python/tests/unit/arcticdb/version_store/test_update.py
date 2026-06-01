@@ -1038,3 +1038,29 @@ def test_update_new_data_contains_old(version_store_factory):
     lib_tool = lib.library_tool()
     assert len(lib_tool.find_keys_for_symbol(KeyType.TABLE_DATA, "sym")) == 55
     assert len(lib_tool.read_index("sym")) == 30
+
+
+def test_update_multiindex_updates_index_names(version_store_factory):
+    lib = version_store_factory(dynamic_schema=True, dynamic_strings=True)
+    dates = [
+        datetime.datetime(2018, 1, 1),
+        datetime.datetime(2018, 1, 2),
+        datetime.datetime(2018, 1, 3),
+        datetime.datetime(2018, 1, 4),
+        datetime.datetime(2018, 1, 5),
+        datetime.datetime(2018, 1, 6),
+    ]
+    names = ["A", "B", "C", "D", "E", "F"]
+    index = pd.MultiIndex.from_tuples(list(zip(dates, names)), names=["date", "names"])
+    df = pd.Series([1, 2, 3, 4, 5, 6], index=index)
+    lib.write("symbol", df)
+
+    new_names = ["N_A", "N_B", "N_C", "N_D", "N_E", "N_F"]
+    new_index = pd.MultiIndex.from_tuples(list(zip(dates, new_names)), names=["date", "new_names"])
+    update_df = pd.Series([7, 8, 9, 10, 11, 12], index=new_index)
+    lib.update("symbol", update_df)
+
+    result = lib.read("symbol").data
+    assert list(result.index.names) == ["date", "new_names"]
+    assert list(result.index.get_level_values("new_names")) == new_names
+    np.testing.assert_array_equal(np.array(result).flatten(), [7, 8, 9, 10, 11, 12])

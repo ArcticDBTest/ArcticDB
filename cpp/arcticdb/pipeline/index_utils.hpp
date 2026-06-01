@@ -128,9 +128,11 @@ std::pair<index::IndexSegmentReader, std::vector<SliceAndKey>> read_index_to_vec
 
 // Combines the stream descriptors of an existing index key and a new frame.
 // Can be used to get the metadata for [write_index] when updating or appending.
+// When is_update is true and dynamic_schema is true, the new frame's descriptor is used as the
+// base for the merge so that updated multi-index column names take precedence.
 TimeseriesDescriptor get_merged_tsd(
         size_t row_count, bool dynamic_schema, const TimeseriesDescriptor& existing_tsd,
-        const std::shared_ptr<pipelines::InputFrame>& new_frame
+        const std::shared_ptr<pipelines::InputFrame>& new_frame, bool is_update = false
 );
 
 [[nodiscard]] bool is_timeseries_index(const IndexDescriptorImpl& index_desc);
