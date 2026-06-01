@@ -1621,3 +1621,48 @@ def test_different_multiindex_fails_with_dynamic_schema(
                 assert_series_equal(result, expected)
             else:
                 assert_frame_equal(result, expected)
+
+
+def test_write_read_string_dtype(lmdb_version_store):
+    """StringDtype columns (pandas >= 2.0) should be written and read back without error."""
+    df = pd.DataFrame({"col": pd.array(["hello", "world", None], dtype="string")})
+    lmdb_version_store.write("sym", df)
+    result = lmdb_version_store.read("sym").data
+    assert result["col"].tolist() == ["hello", "world", None]
+
+
+def test_write_read_string_dtype_with_na(lmdb_version_store):
+    """StringDtype columns with pd.NA should preserve missing values on round-trip."""
+    df = pd.DataFrame({"col": pd.array(["a", pd.NA, "c"], dtype="string")})
+    lmdb_version_store.write("sym", df)
+    result = lmdb_version_store.read("sym").data
+    assert result["col"][0] == "a"
+    assert result["col"][2] == "c"
+    assert pd.isna(result["col"][1])
+
+
+def test_write_read_mixed_string_and_regular_columns(lmdb_version_store):
+    """DataFrames mixing StringDtype and regular numpy columns should round-trip correctly."""
+    df = pd.DataFrame(
+        {
+            "str_col": pd.array(["a", "b", "c"], dtype="string"),
+            "int_col": [1, 2, 3],
+            "float_col": [1.0, 2.0, 3.0],
+        }
+    )
+    lmdb_version_store.write("sym", df)
+    result = lmdb_version_store.read("sym").data
+    assert result["str_col"].tolist() == ["a", "b", "c"]
+    assert result["int_col"].tolist() == [1, 2, 3]
+
+
+def test_write_read_arrow_string_dtype(lmdb_version_store):
+    """ArrowDtype string columns should be written and read back without error."""
+    import pyarrow as pa
+
+    df = pd.DataFrame({"col": pd.array(["foo", "bar", None], dtype=pd.ArrowDtype(pa.string()))})
+    lmdb_version_store.write("sym", df)
+    result = lmdb_version_store.read("sym").data
+    assert result["col"][0] == "foo"
+    assert result["col"][1] == "bar"
+    assert pd.isna(result["col"][2])
