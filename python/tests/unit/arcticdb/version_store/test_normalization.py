@@ -1621,3 +1621,24 @@ def test_different_multiindex_fails_with_dynamic_schema(
                 assert_series_equal(result, expected)
             else:
                 assert_frame_equal(result, expected)
+
+
+def test_np_str_write_roundtrip(lmdb_version_store):
+    df = pd.DataFrame({"col": [np.str_("hello"), np.str_("world")]})
+    lmdb_version_store.write("sym", df)
+    result = lmdb_version_store.read("sym").data
+    assert_frame_equal(result, df)
+
+
+def test_np_str_mixed_with_str(lmdb_version_store):
+    df = pd.DataFrame({"col": [np.str_("hello"), "world", np.str_("foo")]})
+    lmdb_version_store.write("sym", df)
+    result = lmdb_version_store.read("sym").data
+    assert_frame_equal(result, df)
+
+
+def test_np_str_series(lmdb_version_store):
+    series = pd.Series([np.str_("a"), np.str_("b"), np.str_("c")], name="col")
+    lmdb_version_store.write("sym", series)
+    result = lmdb_version_store.read("sym").data
+    assert_series_equal(result, series)
