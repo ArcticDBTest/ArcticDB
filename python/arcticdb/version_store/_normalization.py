@@ -1021,7 +1021,7 @@ class SeriesNormalizer(_PandasNormalizer):
 
         df = self._df_norm.denormalize(item, norm_meta)
 
-        series = pd.Series() if df.columns.empty else df.iloc[:, 0]
+        series = pd.Series(index=df.index, dtype="float64") if df.columns.empty else df.iloc[:, 0]
 
         if len(norm_meta.common.name) or norm_meta.common.has_name:
             series.name = norm_meta.common.name
