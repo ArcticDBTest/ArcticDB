@@ -232,6 +232,13 @@ def get_timezone_from_metadata(norm_meta):
 def _to_primitive(arr, arr_name, dynamic_strings, string_max_len=None, coerce_column_type=None, norm_meta=None):
     arr_dtype_as_str = str(arr.dtype)
     if "pyarrow" in arr_dtype_as_str:
+        # PyArrow string types can be converted to object dtype for normalization.
+        if hasattr(pd, "ArrowDtype") and isinstance(arr.dtype, pd.ArrowDtype):
+            import pyarrow as pa
+
+            if pa.types.is_string(arr.dtype.pyarrow_dtype) or pa.types.is_large_string(arr.dtype.pyarrow_dtype):
+                arr = arr.to_numpy(dtype=object, na_value=None)
+                return arr
         raise ArcticDbNotYetImplemented(
             "PyArrow-backed pandas DataFrame and Series are not currently supported by ArcticDB. \n"
             "Please convert your pandas DataFrame and Series to use NumPy array before using them with ArcticDB. \n"
@@ -245,6 +252,13 @@ def _to_primitive(arr, arr_name, dynamic_strings, string_max_len=None, coerce_co
         else:
             norm_meta.common.categories[arr_name].category.extend(arr.categories)
         return arr.codes
+
+    # Handle pandas StringDtype (pandas >= 2.0).
+    # StringDtype is not a numpy dtype, so np.issubdtype below would raise TypeError.
+    # Convert to object dtype so the rest of the normalization pipeline can handle it.
+    if hasattr(pd, "StringDtype") and isinstance(arr.dtype, pd.StringDtype):
+        arr = arr.to_numpy(dtype=object, na_value=None)
+        return arr
 
     # This check has to come after the categorical check above, as Categoricals are a Pandas concept, not numpy, which
     # causes issubdtype to throw if arr.dtype == CategoricalDtype
