@@ -145,6 +145,10 @@ VariantData dispatch_binary(const VariantData& left, const VariantData& right, O
         return visit_binary_operator(left, right, DivideOperator{});
     case OperationType::POW:
         return visit_binary_operator(left, right, PowOperator{});
+    case OperationType::MOD:
+        return visit_binary_operator(left, right, ModOperator{});
+    case OperationType::FLOORDIV:
+        return visit_binary_operator(left, right, FloorDivOperator{});
     case OperationType::EQ:
         return visit_binary_comparator(left, right, EqualsOperator{});
     case OperationType::NE:

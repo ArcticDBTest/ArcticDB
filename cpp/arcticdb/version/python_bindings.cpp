@@ -530,6 +530,8 @@ void register_bindings(py::module& version, py::exception<arcticdb::ArcticExcept
             .value("MUL", OperationType::MUL)
             .value("DIV", OperationType::DIV)
             .value("POW", OperationType::POW)
+            .value("MOD", OperationType::MOD)
+            .value("FLOORDIV", OperationType::FLOORDIV)
             .value("EQ", OperationType::EQ)
             .value("NE", OperationType::NE)
             .value("LT", OperationType::LT)

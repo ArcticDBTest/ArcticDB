@@ -64,6 +64,57 @@ from arcticdb_ext.util import RegexGeneric as _RegexGeneric
 
 COLUMN = "COLUMN"
 
+_NS_PER_SECOND = 1_000_000_000
+_NS_PER_MINUTE = 60 * _NS_PER_SECOND
+_NS_PER_HOUR = 60 * _NS_PER_MINUTE
+
+
+class DatetimeAccessor:
+    """Provides ``.dt`` accessor for datetime component extraction on ExpressionNode.
+
+    Supports extracting ``hour``, ``minute``, and ``second`` from nanosecond-precision
+    timestamp columns using floor division and modulo on the raw integer values.
+
+    Year, month, and day extraction require calendar-aware computation and are not
+    currently supported.
+    """
+
+    def __init__(self, expr):
+        self._expr = expr
+
+    @property
+    def year(self):
+        raise ArcticDbNotYetImplemented(
+            "Year extraction is not yet supported in QueryBuilder. "
+            "It requires calendar-aware computation that cannot be expressed with simple arithmetic."
+        )
+
+    @property
+    def month(self):
+        raise ArcticDbNotYetImplemented(
+            "Month extraction is not yet supported in QueryBuilder. "
+            "It requires calendar-aware computation that cannot be expressed with simple arithmetic."
+        )
+
+    @property
+    def day(self):
+        raise ArcticDbNotYetImplemented(
+            "Day extraction is not yet supported in QueryBuilder. "
+            "It requires calendar-aware computation that cannot be expressed with simple arithmetic."
+        )
+
+    @property
+    def hour(self):
+        return (self._expr // _NS_PER_HOUR) % 24
+
+    @property
+    def minute(self):
+        return (self._expr // _NS_PER_MINUTE) % 60
+
+    @property
+    def second(self):
+        return (self._expr // _NS_PER_SECOND) % 60
+
 
 class ExpressionNode:
     # Required so that comparisons like:
@@ -129,6 +180,12 @@ class ExpressionNode:
     def __pow__(self, right):
         return self._apply(right, _OperationType.POW)
 
+    def __mod__(self, right):
+        return self._apply(right, _OperationType.MOD)
+
+    def __floordiv__(self, right):
+        return self._apply(right, _OperationType.FLOORDIV)
+
     def __eq__(self, right):
         if is_supported_sequence(right):
             return self.isin(right)
@@ -192,6 +249,12 @@ class ExpressionNode:
     def __rpow__(self, left):
         return self._rapply(left, _OperationType.POW)
 
+    def __rmod__(self, left):
+        return self._rapply(left, _OperationType.MOD)
+
+    def __rfloordiv__(self, left):
+        return self._rapply(left, _OperationType.FLOORDIV)
+
     def __rand__(self, left):
         if left is True:
             return self
@@ -248,6 +311,10 @@ class ExpressionNode:
             return self._apply(_RegexGeneric(pattern), _OperationType.REGEX_MATCH)
         else:
             raise UserInputException(f"'regex_match' filtering only accepts str as pattern, {type(pattern)} is given")
+
+    @property
+    def dt(self):
+        return DatetimeAccessor(self)
 
     def __str__(self):
         return self.get_name()

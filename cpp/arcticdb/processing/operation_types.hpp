@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <unordered_set>
 #include <optional>
 
@@ -90,6 +91,8 @@ enum class OperationType : uint8_t {
     MUL,
     DIV,
     POW,
+    MOD,
+    FLOORDIV,
     // Comparison
     EQ,
     NE,
@@ -124,6 +127,8 @@ inline std::string_view operation_type_to_str(const OperationType ot) {
         TO_STR(MUL)
         TO_STR(DIV)
         TO_STR(POW)
+        TO_STR(MOD)
+        TO_STR(FLOORDIV)
         TO_STR(EQ)
         TO_STR(NE)
         TO_STR(LT)
@@ -158,6 +163,8 @@ struct MinusOperator;
 struct TimesOperator;
 struct DivideOperator;
 struct PowOperator;
+struct ModOperator;
+struct FloorDivOperator;
 struct MembershipOperator;
 
 namespace arithmetic_promoted_type::details {
@@ -430,6 +437,47 @@ struct DivideOperator {
     template<typename T, typename U, typename V = typename binary_operation_promoted_type<T, U, DivideOperator>::type>
     V apply(T t, U u) {
         return static_cast<V>(t) / static_cast<V>(u);
+    }
+};
+
+struct ModOperator {
+    template<typename T, typename U, typename V = typename binary_operation_promoted_type<T, U, ModOperator>::type>
+    V apply(T t, U u) {
+        if constexpr (std::is_integral_v<V>) {
+            auto vt = static_cast<V>(t);
+            auto vu = static_cast<V>(u);
+            auto remainder = vt % vu;
+            if (remainder != 0 && ((vt < 0) != (vu < 0))) {
+                remainder += vu;
+            }
+            return remainder;
+        } else {
+            auto vt = static_cast<V>(t);
+            auto vu = static_cast<V>(u);
+            auto remainder = std::fmod(vt, vu);
+            if (remainder != 0 && ((vt < 0) != (vu < 0))) {
+                remainder += vu;
+            }
+            return remainder;
+        }
+    }
+};
+
+struct FloorDivOperator {
+    template<typename T, typename U, typename V = typename binary_operation_promoted_type<T, U, FloorDivOperator>::type>
+    V apply(T t, U u) {
+        if constexpr (std::is_integral_v<V>) {
+            auto vt = static_cast<V>(t);
+            auto vu = static_cast<V>(u);
+            auto quotient = vt / vu;
+            auto remainder = vt % vu;
+            if (remainder != 0 && ((vt < 0) != (vu < 0))) {
+                quotient -= 1;
+            }
+            return quotient;
+        } else {
+            return static_cast<V>(std::floor(static_cast<V>(t) / static_cast<V>(u)));
+        }
     }
 };
 
@@ -983,6 +1031,32 @@ struct formatter<arcticdb::PowOperator> {
     template<typename FormatContext>
     constexpr auto format(arcticdb::PowOperator, FormatContext& ctx) const {
         return fmt::format_to(ctx.out(), "**");
+    }
+};
+
+template<>
+struct formatter<arcticdb::ModOperator> {
+    template<typename ParseContext>
+    constexpr auto parse(ParseContext& ctx) {
+        return ctx.begin();
+    }
+
+    template<typename FormatContext>
+    constexpr auto format(arcticdb::ModOperator, FormatContext& ctx) const {
+        return fmt::format_to(ctx.out(), "%");
+    }
+};
+
+template<>
+struct formatter<arcticdb::FloorDivOperator> {
+    template<typename ParseContext>
+    constexpr auto parse(ParseContext& ctx) {
+        return ctx.begin();
+    }
+
+    template<typename FormatContext>
+    constexpr auto format(arcticdb::FloorDivOperator, FormatContext& ctx) const {
+        return fmt::format_to(ctx.out(), "//");
     }
 };
 
