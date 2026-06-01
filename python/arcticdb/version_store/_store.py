@@ -4109,7 +4109,9 @@ class NativeVersionStore:
             existing_value=prune_previous_version,
         )
         cxx_versioned_item = self.version_store._compact_data(symbol, rows_per_segment, prune_previous_version)
-        return self._convert_thin_cxx_item_to_python(cxx_versioned_item, None)
+        _, udm = self.version_store.read_metadata(symbol, _PythonVersionStoreVersionQuery())
+        metadata = denormalize_user_metadata(udm, self._normalizer) if udm else None
+        return self._convert_thin_cxx_item_to_python(cxx_versioned_item, metadata)
 
     def is_symbol_fragmented(self, symbol: str, segment_size: Optional[int] = None) -> bool:
         """
@@ -4230,11 +4232,13 @@ class NativeVersionStore:
         )
 
         result = self.version_store.defragment_symbol_data(symbol, segment_size, prune_previous_version)
+        _, udm = self.version_store.read_metadata(symbol, _PythonVersionStoreVersionQuery())
+        metadata = denormalize_user_metadata(udm, self._normalizer) if udm else None
         return VersionedItem(
             symbol=result.symbol,
             library=self._library.library_path,
             version=result.version,
-            metadata=None,
+            metadata=metadata,
             data=None,
             host=self.env,
             timestamp=result.timestamp,

@@ -2775,16 +2775,20 @@ VersionedItem defragment_symbol_data_impl(
             }
     );
 
+    auto& pipeline_context = pre_defragmentation_info.pipeline_context;
+    auto user_meta = pipeline_context->user_meta_ ? std::make_optional(*pipeline_context->user_meta_) : std::nullopt;
+
     return util::variant_match(
             std::move(result),
-            [&slices, &pre_defragmentation_info, &store](CompactionWrittenKeys&& written_keys) -> VersionedItem {
+            [&slices, &pre_defragmentation_info, &store, &user_meta](CompactionWrittenKeys&& written_keys
+            ) -> VersionedItem {
                 return collate_and_write(
                         store,
                         pre_defragmentation_info.pipeline_context,
                         slices,
                         std::move(written_keys),
                         pre_defragmentation_info.append_after.value(),
-                        std::nullopt
+                        user_meta
                 );
             },
             [](Error&& error) -> VersionedItem {

@@ -250,6 +250,33 @@ def test_compact_data_maintain_metadata(lmdb_version_store_v1):
     assert lib.read_metadata(sym).metadata == metadata
 
 
+def test_compact_data_returns_metadata(lmdb_version_store_v1):
+    lib = lmdb_version_store_v1
+    sym = "test_compact_data_returns_metadata"
+    df = pd.DataFrame({"col": np.arange(10)})
+    metadata = {"key": "value", "number": 42}
+    lib.write(sym, df)
+    lib.append(sym, df, metadata=metadata)
+    assert lib.read_metadata(sym).metadata == metadata
+    result = lib.compact_data(sym)
+    assert result.metadata == metadata
+
+
+def test_defragment_symbol_data_preserves_metadata(lmdb_version_store_v1):
+    lib = lmdb_version_store_v1
+    sym = "test_defragment_preserves_metadata"
+    df = pd.DataFrame({"col": np.arange(10)})
+    metadata = {"key": "value", "number": 42}
+    lib.write(sym, df)
+    for _ in range(199):
+        lib.append(sym, df)
+    lib.append(sym, df, metadata=metadata)
+    assert lib.read_metadata(sym).metadata == metadata
+    result = lib.defragment_symbol_data(sym, None)
+    assert result.metadata == metadata
+    assert lib.read_metadata(sym).metadata == metadata
+
+
 @pytest.mark.parametrize("lib_config_value", [1, 2, 3, 5, 7, 10])
 @pytest.mark.parametrize("method_arg", [1, 2, 3, 5, 7, 10])
 def test_compact_data_explicit_rows_per_segment(
