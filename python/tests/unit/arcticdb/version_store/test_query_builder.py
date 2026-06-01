@@ -1320,3 +1320,96 @@ def test_filter_synthetic_column_and_select_on_disk_column(
         # filter and then read the second column slice to return the requested column
         data_keys_count = 2
     assert query_stats_operation_count(stats, "Memory_GetObject", "TABLE_DATA") == data_keys_count
+
+
+def test_querybuilder_floordiv_operator(lmdb_version_store_v1):
+    lib = lmdb_version_store_v1
+    sym = "test_querybuilder_floordiv"
+    df = pd.DataFrame({"a": [10, 20, 30, 40, 50]}, index=np.arange(5))
+    lib.write(sym, df)
+
+    q = QueryBuilder()
+    q = q[q["a"] // 15 == 2]
+    result = lib.read(sym, query_builder=q).data
+    expected = df[df["a"] // 15 == 2]
+    assert_frame_equal(expected, result)
+
+
+def test_querybuilder_mod_operator(lmdb_version_store_v1):
+    lib = lmdb_version_store_v1
+    sym = "test_querybuilder_mod"
+    df = pd.DataFrame({"a": [10, 20, 30, 40, 50]}, index=np.arange(5))
+    lib.write(sym, df)
+
+    q = QueryBuilder()
+    q = q[q["a"] % 20 == 10]
+    result = lib.read(sym, query_builder=q).data
+    expected = df[df["a"] % 20 == 10]
+    assert_frame_equal(expected, result)
+
+
+def test_querybuilder_dt_minute(lmdb_version_store_v1):
+    lib = lmdb_version_store_v1
+    sym = "test_querybuilder_dt_minute"
+    dates = pd.date_range("2020-01-01", periods=100, freq="min")
+    df = pd.DataFrame({"val": range(100)}, index=dates)
+    lib.write(sym, df)
+
+    q = QueryBuilder()
+    q = q[q["index"].dt.minute == 10]
+    result = lib.read(sym, query_builder=q).data
+    assert len(result) > 0
+    assert all(result.index.minute == 10)
+
+
+def test_querybuilder_dt_hour(lmdb_version_store_v1):
+    lib = lmdb_version_store_v1
+    sym = "test_querybuilder_dt_hour"
+    dates = pd.date_range("2020-01-01", periods=48, freq="h")
+    df = pd.DataFrame({"val": range(48)}, index=dates)
+    lib.write(sym, df)
+
+    q = QueryBuilder()
+    q = q[q["index"].dt.hour == 12]
+    result = lib.read(sym, query_builder=q).data
+    assert len(result) == 2
+    assert all(result.index.hour == 12)
+
+
+def test_querybuilder_dt_second(lmdb_version_store_v1):
+    lib = lmdb_version_store_v1
+    sym = "test_querybuilder_dt_second"
+    dates = pd.date_range("2020-01-01", periods=120, freq="s")
+    df = pd.DataFrame({"val": range(120)}, index=dates)
+    lib.write(sym, df)
+
+    q = QueryBuilder()
+    q = q[q["index"].dt.second == 30]
+    result = lib.read(sym, query_builder=q).data
+    assert len(result) == 2
+    assert all(result.index.second == 30)
+
+
+def test_querybuilder_dt_minute_with_projection(lmdb_version_store_v1):
+    lib = lmdb_version_store_v1
+    sym = "test_querybuilder_dt_minute_proj"
+    dates = pd.date_range("2020-01-01", periods=60, freq="min")
+    df = pd.DataFrame({"val": range(60)}, index=dates)
+    lib.write(sym, df)
+
+    q = QueryBuilder()
+    q["minute_col"] = q["index"].dt.minute
+    result = lib.read(sym, query_builder=q).data
+    assert "minute_col" in result.columns
+    expected_minutes = pd.Series(dates.minute, dtype=np.int64, name="minute_col")
+    np.testing.assert_array_equal(result["minute_col"].values, expected_minutes.values)
+
+
+def test_querybuilder_dt_not_yet_implemented():
+    q = QueryBuilder()
+    with pytest.raises(Exception, match="not yet supported"):
+        _ = q["index"].dt.year
+    with pytest.raises(Exception, match="not yet supported"):
+        _ = q["index"].dt.month
+    with pytest.raises(Exception, match="not yet supported"):
+        _ = q["index"].dt.day

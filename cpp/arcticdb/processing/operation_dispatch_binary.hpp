@@ -662,6 +662,10 @@ extern template VariantData visit_binary_operator<
         arcticdb::DivideOperator>(const VariantData&, const VariantData&, DivideOperator&&);
 extern template VariantData visit_binary_operator<
         arcticdb::PowOperator>(const VariantData&, const VariantData&, PowOperator&&);
+extern template VariantData visit_binary_operator<
+        arcticdb::ModOperator>(const VariantData&, const VariantData&, ModOperator&&);
+extern template VariantData visit_binary_operator<
+        arcticdb::FloorDivOperator>(const VariantData&, const VariantData&, FloorDivOperator&&);
 
 // instantiated in operation_dispatch_binary_comparator.cpp to reduce compilation memory use
 extern template VariantData visit_binary_comparator<
